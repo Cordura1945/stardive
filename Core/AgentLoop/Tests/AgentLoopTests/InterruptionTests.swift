@@ -301,6 +301,15 @@ final class InterruptionTests: XCTestCase {
         }
     }
 
+    func testKnownSettingsLaunchBypassesModelAndPhoneObservation() async {
+        let h = Harness { $0.localAppCommands = true }
+        await h.hear("Öffne")
+        await h.say("Öffne die Einstellungen")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values, [.open(app: "com.apple.Preferences")])
+        XCTAssertEqual(h.model.requests.count, 0)
+    }
+
     func testInterruptedLocalScrollSettlesBeforeTheNextLook() async {
         let h = Harness(screen: Screens.maps)
         let gate = Gate()

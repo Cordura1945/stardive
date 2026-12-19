@@ -190,7 +190,15 @@ public struct ChatCompletionsActionModel: ActionModel {
 
     private static func serverMessage(in data: Data) -> String? {
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let error = json["error"] as? [String: Any], let message = error["message"] as? String { return message }
+            if let error = json["error"] as? [String: Any], let message = error["message"] as? String {
+                // Some routers return only "Provider returned error" in message.
+                // Keep the provider name and bounded upstream error text for diagnostics.
+                let metadata = error["metadata"] as? [String: Any]
+                let provider = metadata?["provider_name"] as? String
+                let raw = metadata?["raw"] as? String
+                let details = [provider, raw].compactMap { $0 }.filter { !$0.isEmpty }
+                return String(([message] + details).joined(separator: " · ").prefix(2000))
+            }
             if let message = (json["message"] ?? json["error"] ?? json["detail"]) as? String { return message }
         }
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

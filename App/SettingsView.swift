@@ -18,6 +18,14 @@ struct SettingsView: View {
                     Label("Keys are stored in this iPhone’s Keychain.", systemImage: "lock.fill")
                 }
 
+                Section("Language") {
+                    Picker("Apple Speech", selection: $session.speechLanguage) {
+                        ForEach(SpeechLanguage.allCases, id: \.self) { language in
+                            Text(language.title).tag(language)
+                        }
+                    }
+                }
+
                 Section("Models") {
                     ModelPickers()
                         .listRowInsets(EdgeInsets())
@@ -50,6 +58,7 @@ struct SettingsView: View {
                 }
 
                 Section("Diagnostics") {
+                    NavigationLink("Recent model errors") { RecentModelErrorsView() }
                     NavigationLink("Recent taps") { RecentTapsView() }
                         .accessibilityIdentifier("recent-taps")
                 }
@@ -108,7 +117,7 @@ private struct ProviderRow: View {
                     .background(provider == .openRouter ? Color.blue : Color.indigo, in: .rect(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(provider.rawValue)
-                    Text(provider == .openRouter ? "Actions and voice input" : "Optional live transcription")
+                    Text(provider == .soniox ? "Optional live transcription" : provider == .venice ? "Direct action models" : "Actions and voice input")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -180,6 +189,7 @@ private struct KeyEditor: View {
                 } else {
                     Text(provider == .openRouter
                          ? "OpenRouter powers actions and can also transcribe your voice."
+                         : provider == .venice ? "Venice receives action requests directly when selected as the action backend."
                          : "Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech.")
                 }
             }
@@ -272,5 +282,28 @@ private struct KeyEditor: View {
     private func resetFeedback() {
         result = nil
         storageError = nil
+    }
+}
+
+private struct RecentModelErrorsView: View {
+    @EnvironmentObject private var session: SessionController
+    @State private var errors: [String] = []
+
+    var body: some View {
+        List {
+            if errors.isEmpty {
+                Text("No model errors").foregroundStyle(.secondary)
+            } else {
+                ForEach(errors.indices, id: \.self) { i in
+                    Text(errors[i]).textSelection(.enabled)
+                }
+                Button("Clear errors", role: .destructive) {
+                    session.clearModelErrors()
+                    errors = []
+                }
+            }
+        }
+        .navigationTitle("Model errors")
+        .onAppear { errors = session.recentModelErrors }
     }
 }

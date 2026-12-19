@@ -135,7 +135,7 @@ public actor AgentLoop {
     public func handle(utterance: String) {
         let heard = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !heard.isEmpty else { return }
-        if let command = LocalCommand(utterance: heard) {
+        if let command = LocalCommand(utterance: heard, allowAppLaunch: config.localAppCommands) {
             run(command, heard: heard)
             return
         }
@@ -214,7 +214,7 @@ public actor AgentLoop {
             speechMoved()
             return
         }
-        guard LocalCommand(utterance: heard) == nil else { return }
+        guard LocalCommand(utterance: heard, allowAppLaunch: config.localAppCommands) == nil else { return }
         if config.startsWhileSpeaking, Transcript.words(heard).count >= 2 {
             begin(heard, isSpoken: false, at: now)
             return
@@ -285,6 +285,8 @@ public actor AgentLoop {
             runOnPhone(.swipe(.up), heard: heard)
         case .scrollUp:
             runOnPhone(.swipe(.down), heard: heard)
+        case .openApp(let id):
+            runOnPhone(.open(app: id), heard: heard)
         }
     }
 

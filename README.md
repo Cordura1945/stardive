@@ -45,6 +45,10 @@ Stardive is a voice agent that runs on your iPhone. Tell it what you want to do 
   <a href="https://x.com/imnotchalk/status/2133065780858343562">Full demo on X (36s)</a>
 </p>
 
+## Cordura1945 development fork
+
+See [the German fork guide](docs/FORK-DE.md) for the updated local commands, text entry, direct Venice connection and unsigned IPA build. This is an experimental development build; the upstream instructions below describe the original project.
+
 ## Features
 
 - **Starts before you finish.** With live transcription, a turn can begin two words into your sentence. Safe steps, like opening an app, run at once; typing and anything risky wait for the whole sentence.

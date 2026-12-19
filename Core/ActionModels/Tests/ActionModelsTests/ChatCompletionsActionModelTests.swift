@@ -118,6 +118,17 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         }
     }
 
+    func testVeniceDirectUsesOnlyVeniceEndpointAndOwnParameters() throws {
+        let model = ChatCompletionsActionModel.venice(apiKey: key, model: "vision-example")
+        let request = try model.makeURLRequest(for: .init(instruction: "Open Settings", observation: screen))
+        XCTAssertEqual(request.url?.absoluteString, "https://api.venice.ai/api/v1/chat/completions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(key)")
+        let json = try body(of: request)
+        XCTAssertEqual(json["model"] as? String, "vision-example")
+        XCTAssertNil(json["provider"])
+        XCTAssertNotNil(json["venice_parameters"])
+    }
+
     func testRequestShape() throws {
         let request = try model(extraBody: ["max_tokens": 2000, "stream_options": ["include_usage": true], "stream": false])
             .makeURLRequest(for: ModelRequest(instruction: "Work out 7 times 8", observation: screen))

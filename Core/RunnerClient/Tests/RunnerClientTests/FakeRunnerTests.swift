@@ -85,11 +85,10 @@ final class FakeRunnerTests: XCTestCase {
         }
         defer { runner.stop() }
         try await runner.client().perform(.open(app: "Calculator"), decidedFrom: calculator)
-        XCTAssertEqual(runner.calls, [.init("resolve_app", ["text": "Calculator"]),
-                                      .init("launch_app", ["bundle_id": "com.apple.calculator"])])
+        XCTAssertEqual(runner.calls, [.init("launch_app", ["bundle_id": "com.apple.calculator"])])
     }
 
-    func testOpenLaunchesTheFirstResultWhenNoneMatchesExactly() async throws {
+    func testOpenKnownMapsUsesAppleBundleIDInsteadOfFuzzyResults() async throws {
         let runner = try await FakeRunner { call in
             guard call.method == "resolve_app" else { return .result([:]) }
             return .result(["apps": .array([["name": "Google Maps", "bundle_id": "com.google.Maps"],
@@ -97,7 +96,21 @@ final class FakeRunnerTests: XCTestCase {
         }
         defer { runner.stop() }
         try await runner.client().perform(.open(app: "Maps"), decidedFrom: calculator)
-        XCTAssertEqual(runner.calls.last, .init("launch_app", ["bundle_id": "com.google.Maps"]))
+        XCTAssertEqual(runner.calls, [.init("launch_app", ["bundle_id": "com.apple.Maps"])])
+    }
+
+    func testUnknownAppDoesNotLaunchFuzzyOrGroupResult() async throws {
+        let runner = try await FakeRunner { call in
+            .result(["apps": .array([["name": "Other", "bundle_id": "com.other.app"],
+                                    ["name": "Unknown", "bundle_id": "group.com.set.comp"]])])
+        }
+        defer { runner.stop() }
+        do {
+            try await runner.client().perform(.open(app: "Unknown"), decidedFrom: calculator)
+            XCTFail("Unknown app must not launch")
+        } catch {
+            XCTAssertEqual(runner.calls.map(\.method), ["resolve_app"])
+        }
     }
 
     func testOpenLaunchesTheNameItselfWhenNothingResolves() async throws {
@@ -117,7 +130,7 @@ final class FakeRunnerTests: XCTestCase {
         await assertThrows(RunnerError.phoneLocked) {
             try await runner.client().perform(.open(app: "Calculator"), decidedFrom: self.calculator)
         }
-        XCTAssertEqual(runner.calls.map(\.method), ["resolve_app", "launch_app", "is_locked"])
+        XCTAssertEqual(runner.calls.map(\.method), ["launch_app", "is_locked"])
     }
 
     func testAFailedLaunchOnAnUnlockedPhoneCarriesTheRunnersMessage() async throws {

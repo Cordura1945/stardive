@@ -141,3 +141,16 @@ extension ChatCompletionsActionModel {
         ))
     }
 }
+
+public extension ChatCompletionsActionModel {
+    /// Direct Venice connection. No OpenRouter routing fields or automatic paid fallback.
+    static func venice(apiKey: String, model: String) -> ChatCompletionsActionModel {
+        ChatCompletionsActionModel(Configuration(
+            endpoint: URL(string: "https://api.venice.ai/api/v1/chat/completions")!,
+            apiKey: apiKey,
+            model: model,
+            name: "Venice Direct / " + model,
+            extraBody: ["venice_parameters": ["include_venice_system_prompt": false, "enable_web_search": "off"]]
+        ))
+    }
+}

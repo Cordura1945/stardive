@@ -92,3 +92,21 @@ enum VoiceChoice: Hashable, RawRepresentable {
         }
     }
 }
+
+enum ActionBackend: String, CaseIterable {
+    case openRouter = "OpenRouter"
+    case venice = "Venice Direct"
+    case local = "Local only"
+}
+
+enum SpeechLanguage: String, CaseIterable {
+    case english = "en-US"
+    case german = "de-DE"
+
+    var title: String {
+        switch self {
+        case .english: "English"
+        case .german: "Deutsch"
+        }
+    }
+}

@@ -12,7 +12,8 @@ final class ProviderKeyTests: XCTestCase {
     func testConnectionRequestsOnlySendTheKeyToItsProvider() {
         for (provider, endpoint) in [
             (KeyProvider.openRouter, "https://openrouter.ai/api/v1/key"),
-            (.soniox, "https://api.soniox.com/v1/models")
+            (.soniox, "https://api.soniox.com/v1/models"),
+            (.venice, "https://api.venice.ai/api/v1/api_keys/rate_limits")
         ] {
             let request = provider.request(key: "example-key")
             XCTAssertEqual(request.url?.absoluteString, endpoint)
@@ -29,6 +30,8 @@ final class ProviderKeyTests: XCTestCase {
         XCTAssertEqual(KeyProvider.soniox.result(status: 200, data: speech), .accepted)
         XCTAssertNotEqual(KeyProvider.openRouter.result(status: 200, data: speech), .accepted)
         XCTAssertNotEqual(KeyProvider.soniox.result(status: 200, data: router), .accepted)
+        XCTAssertEqual(KeyProvider.venice.result(status: 200, data: Data(#"{"data":{"accessPermitted":true}}"#.utf8)), .accepted)
+        XCTAssertEqual(KeyProvider.venice.result(status: 200, data: Data(#"{"data":{"accessPermitted":false}}"#.utf8)), .rejected)
         for provider in KeyProvider.allCases {
             XCTAssertNotEqual(provider.result(status: 200, data: Data("Login".utf8)), .accepted)
             for code in [301, 401, 403, 429, 500] {

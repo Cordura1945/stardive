@@ -1,4 +1,5 @@
 import Foundation
+import StardiveProtocol
 
 /// An utterance the loop acts on itself, at once, without asking the model.
 ///
@@ -19,8 +20,11 @@ enum LocalCommand: Equatable {
     /// Reveal content further up the page.
     case scrollUp
 
-    init?(utterance: String) {
-        switch Self.normalised(utterance) {
+    case openApp(String)
+
+    init?(utterance: String, allowAppLaunch: Bool = false) {
+        let command = Self.normalised(utterance)
+        switch command {
         case "stopp", "abbrechen", "abbruch", "stop", "stop it", "cancel", "cancel it", "cancel that", "never mind", "nevermind":
             self = .stop
         case "home", "go home", "zum homebildschirm", "geh zum homebildschirm", "zum startbildschirm":
@@ -30,7 +34,8 @@ enum LocalCommand: Equatable {
         case "scroll up", "scrolle nach oben", "scroll nach oben":
             self = .scrollUp
         default:
-            return nil
+            guard allowAppLaunch, let id = SystemApps.requestedApp(in: command) else { return nil }
+            self = .openApp(id)
         }
     }
 

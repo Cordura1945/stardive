@@ -49,9 +49,8 @@ extension RunnerClient: PhoneControl {
     /// - `swipe` up and down page through content, as the runner advises (`page`, a precise
     ///   screenful with no momentum); up means the finger moves up, so it reveals what is below.
     ///   Left and right swipe across the middle of the screen, over 60% of its width.
-    /// - `open(app:)` resolves the name to a bundle id with `resolve_app`, preferring a result
-    ///   whose name matches exactly, and launches it; when nothing resolves, the name itself is
-    ///   launched as a bundle id. A locked phone opens no app: then this throws `phoneLocked`.
+    /// - `open(app:)` uses known system-app IDs directly; other names must match exactly.
+    ///   A locked phone opens no app: then this throws `phoneLocked`.
     /// - `wait` sleeps here without calling the runner, for at most a day; NaN or a negative number
     ///   of seconds returns at once.
     ///
@@ -72,7 +71,16 @@ extension RunnerClient: PhoneControl {
         case .home:
             _ = try await call("home")
         case .open(let app):
-            try await launch(bundleID(forApp: app) ?? app)
+            if let id = SystemApps.bundleID(for: app) {
+                try await launch(id)
+            } else if let id = try await bundleID(forApp: app) {
+                try await launch(id)
+            } else if app.range(of: #"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$"#, options: .regularExpression) != nil,
+                      !app.lowercased().hasPrefix("group.") {
+                try await launch(app)
+            } else {
+                throw RunnerError.invalidResponse("No exact app match for '\(app)'. Try its full name or find it on the Home Screen.")
+            }
         case .wait(let seconds):
             try await Task.sleep(nanoseconds: Self.nanoseconds(waiting: seconds))
         case .confirm:
@@ -182,7 +190,8 @@ extension RunnerClient: PhoneControl {
         }
         let apps = resolved["apps"]?.arrayValue ?? []
         let exact = apps.first { $0["name"]?.stringValue?.caseInsensitiveCompare(name) == .orderedSame }
-        guard let bundleID = (exact ?? apps.first)?["bundle_id"]?.stringValue, !bundleID.isEmpty else { return nil }
+        guard let bundleID = exact?["bundle_id"]?.stringValue, !bundleID.isEmpty,
+              !bundleID.lowercased().hasPrefix("group.") else { return nil }
         return bundleID
     }
 }

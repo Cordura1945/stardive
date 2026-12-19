@@ -8,6 +8,7 @@ final class SessionLog: @unchecked Sendable {
     private let lock = NSLock()
     private var lines: [String] = []
     private var taps: [String] = []
+    private var errors: [String] = []
     private let limit = 400
     private let started = Date()
 
@@ -23,6 +24,16 @@ final class SessionLog: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         return lines
     }
+
+    func recordModelError(_ reason: String) {
+        lock.withLock {
+            errors.append(String(reason.prefix(2000)))
+            if errors.count > 20 { errors.removeFirst() }
+        }
+    }
+
+    var recentModelErrors: [String] { lock.withLock { Array(errors.reversed()) } }
+    func clearModelErrors() { lock.withLock { errors.removeAll() } }
 
     var recentTaps: [String] {
         lock.withLock { Array(taps.reversed()) }
@@ -91,6 +102,7 @@ struct LoggedActionModel: ActionModel {
                 } catch {
                     let seconds = String(format: "%.2f", Date().timeIntervalSince(started))
                     let reason = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                    if !(error is CancellationError) { log.recordModelError("\(name): \(reason)") }
                     log.add("\(name) failed after \(seconds) s with \(actions) actions: \(reason) (\(size))")
                     continuation.finish(throwing: error)
                 }

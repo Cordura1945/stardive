@@ -16,12 +16,14 @@ final class SessionController: ObservableObject {
         case microphoneDenied
         case noModelKey
         case missingKey(String)
+        case missingVeniceModel
 
         var description: String {
             switch self {
             case .microphoneDenied: "Microphone access was denied."
             case .noModelKey: "Add an OpenRouter API key in Settings to start."
             case .missingKey(let provider): "Missing \(provider) API key. Add it in Settings or choose another model."
+            case .missingVeniceModel: "Select a Venice vision model in Settings first."
             }
         }
     }
@@ -29,6 +31,16 @@ final class SessionController: ObservableObject {
     static let shared = SessionController()
 
     let actionCatalog = ActionCatalog()
+    @Published var backend = ActionBackend(rawValue: UserDefaults.standard.string(forKey: "actionBackend") ?? "") ?? .openRouter {
+        didSet { UserDefaults.standard.set(backend.rawValue, forKey: "actionBackend") }
+    }
+    @Published var veniceModelID = UserDefaults.standard.string(forKey: "veniceModelID") ?? "" {
+        didSet { UserDefaults.standard.set(veniceModelID, forKey: "veniceModelID") }
+    }
+    @Published var speechLanguage = SpeechLanguage(rawValue: UserDefaults.standard.string(forKey: "speechLanguage") ?? "") ?? .english {
+        didSet { UserDefaults.standard.set(speechLanguage.rawValue, forKey: "speechLanguage") }
+    }
+    @Published private(set) var isTextMode = false
     @Published var actionChoice = ActionChoice(rawValue: UserDefaults.standard.string(forKey: "actionModel") ?? "") ?? .automatic {
         didSet { UserDefaults.standard.set(actionChoice.rawValue, forKey: "actionModel") }
     }
@@ -86,6 +98,7 @@ final class SessionController: ObservableObject {
     func start(listening: Bool = true) async {
         guard canConfigure else { return }
         isStarting = true
+        isTextMode = !listening
         defer {
             startup = nil
             isStarting = false
@@ -107,7 +120,8 @@ final class SessionController: ObservableObject {
             let phone = try await connectRunner()
             try Task.checkCancellation()
             self.phone = phone
-            var config = AgentLoopConfig()
+            // Wait for the whole sentence so a local command never issues a model request.
+            var config = AgentLoopConfig(startsWhileSpeaking: false, localAppCommands: true)
             if skipActionCountdowns { config.confirmationSeconds = 0 }
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
@@ -229,6 +243,17 @@ final class SessionController: ObservableObject {
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
             LoggedActionModel(model: model, log: log)
         }
+        switch backend {
+        case .local:
+            return LocalOnlyActionModel()
+        case .venice:
+            guard let key = SecretStore.get(.venice) else { throw Failure.missingKey("Venice") }
+            let model = veniceModelID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !model.isEmpty else { throw Failure.missingVeniceModel }
+            return RetryingActionModel(logged(.venice(apiKey: key, model: model)))
+        case .openRouter:
+            break
+        }
         let primary: (any ActionModel)?
         let secondary: (any ActionModel)?
         if let openRouter = SecretStore.get(.openrouter) {
@@ -292,7 +317,7 @@ final class SessionController: ObservableObject {
         guard let recognizer else {
             try await SpeechPipeline.requestPermissions()
             try Task.checkCancellation()
-            let appleSpeech = SpeechPipeline()
+            let appleSpeech = SpeechPipeline(localeIdentifier: speechLanguage.rawValue)
             self.appleSpeech = appleSpeech
             appleSpeech.onPartial = { [weak self, weak appleSpeech] text in
                 Task { @MainActor in
@@ -359,6 +384,15 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// Send a typed command through the same safety and action loop as speech.
+    func submitText(_ text: String) async {
+        let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !command.isEmpty, !isStopping, !isStarting else { return }
+        if !isRunning { await start(listening: false) }
+        guard isRunning else { return }
+        await inject(utterance: command)
+    }
+
     /// Sends text through the loop as if it had been spoken. For tests.
     func inject(utterance text: String) async {
         guard let loop, !text.isEmpty else { return }
@@ -400,6 +434,11 @@ final class SessionController: ObservableObject {
     private func apply(_ status: AgentStatus) {
         guard inputMonitor?.paused != true else { return }
         let phase = Phase(rawValue: status.phase.rawValue) ?? .listening
+        if status.phase == .error {
+            problem = status.label + ": " + status.detail
+        } else if status.phase == .thinking || status.phase == .acting {
+            problem = ""
+        }
         let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
         show(phase, status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
     }
@@ -416,6 +455,9 @@ final class SessionController: ObservableObject {
     }
 
     // MARK: - Status
+
+    var recentModelErrors: [String] { log.recentModelErrors }
+    func clearModelErrors() { log.clearModelErrors() }
 
     var recentTaps: [String] { log.recentTaps }
 

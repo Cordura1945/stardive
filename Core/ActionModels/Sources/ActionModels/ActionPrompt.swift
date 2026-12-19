@@ -34,6 +34,8 @@ public enum ActionPrompt {
         done "<few words>"      the instruction is complete
 
         Rules:
+        - For open, use the actual app name (Settings, Safari, Camera, Calculator, etc.); never invent bundle IDs. German app names are supported. If an app cannot be resolved, use Home Screen search.
+        - Understand both German and English instructions and answer in the user's language.
         - Emit every action you can decide from this screen, in order, then stop. Unless you \
         emitted done, you will then be shown the new screen. Stop after an action that leads to \
         a screen you cannot see yet.

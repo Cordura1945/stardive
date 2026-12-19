@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var session: SessionController
     @State private var showingSettings = false
+    @State private var command = ""
 
     var body: some View {
         VStack(spacing: 24) {
@@ -21,7 +22,7 @@ struct ContentView: View {
                             .disabled(!session.canConfigure)
                             .padding(.trailing, 20)
                     }
-                Text(session.isRunning || session.isStarting ? session.label : "Tap Talk, then leave the app and speak.")
+                Text(session.isRunning || session.isStarting ? session.label : "Tap Talk or enter a command.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -60,6 +61,20 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
             }
 
+            HStack {
+                TextField("Type a command / Befehl eingeben", text: $command)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.send)
+                    .onSubmit(sendCommand)
+                Button(action: sendCommand) {
+                    Image(systemName: "arrow.up.circle.fill").font(.title2)
+                }
+                .disabled(command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Send typed command")
+            }
+            .disabled(session.isStarting || session.isStopping)
+            .padding(.horizontal, 24)
+
             Button {
                 Task {
                     if session.isRunning || session.isStarting { await session.stop() } else { await session.start() }
@@ -87,6 +102,16 @@ struct ContentView: View {
         }
         .onChange(of: session.actionChoice) { session.settingsDidChange() }
         .onChange(of: session.voiceChoice) { session.settingsDidChange() }
+        .onChange(of: session.backend) { session.settingsDidChange() }
+        .onChange(of: session.veniceModelID) { session.settingsDidChange() }
+        .onChange(of: session.speechLanguage) { session.settingsDidChange() }
+    }
+
+    private func sendCommand() {
+        let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        command = ""
+        Task { await session.submitText(text) }
     }
 
     private var buttonTitle: String {
@@ -110,6 +135,18 @@ struct ModelPickers: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
+                Picker("Action backend", selection: $session.backend) {
+                    ForEach(ActionBackend.allCases, id: \.self) { backend in
+                        Text(backend.rawValue).tag(backend)
+                    }
+                }
+                .frame(minHeight: 48)
+                Divider()
+                if session.backend == .venice {
+                    VeniceModelSelection()
+                    Divider()
+                }
+                if session.backend == .openRouter {
                 Button {
                     showingActions = true
                 } label: {
@@ -138,6 +175,7 @@ struct ModelPickers: View {
                     if !idle { showingActions = false }
                 }
                 Divider()
+                }
                 LabeledContent {
                     Picker("Voice input", selection: $session.voiceChoice) {
                         ForEach([VoiceChoice.automatic, .soniox, .apple], id: \.self) { choice in
@@ -178,7 +216,8 @@ struct ModelPickers: View {
     }
 
     private var hint: String {
-        if session.isRunning { return "Stop the session to change models." }
+        if session.isRunning { return session.isTextMode ? "Text session active. Stop to restore voice input." : "Stop the session to change models." }
+        if session.backend == .local { return "Local actions use no action-model API. Choose Apple Speech for voice or enter text." }
         switch session.voiceChoice {
         case .automatic: return "Automatic uses Soniox when a key is available, otherwise Apple Speech."
         case .apple: return "Apple Speech uses on-device recognition when available."
