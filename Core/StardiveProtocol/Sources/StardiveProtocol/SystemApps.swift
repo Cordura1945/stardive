@@ -12,7 +12,7 @@ public enum SystemApps {
         ("com.apple.mobilecal", ["calendar", "kalender"]),
         ("com.apple.Maps", ["maps", "apple maps", "karten", "apple karten"]),
         ("com.apple.weather", ["weather", "wetter"]),
-        ("com.apple.Photos", ["photos", "fotos"]),
+        ("com.apple.mobileslideshow", ["photos", "fotos"]),
         ("com.apple.MobileSMS", ["messages", "nachrichten"]),
         ("com.apple.mobilemail", ["mail", "apple mail"]),
         ("com.apple.MobileAddressBook", ["contacts", "kontakte"]),
