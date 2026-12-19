@@ -21,20 +21,20 @@ enum LocalCommand: Equatable {
 
     init?(utterance: String) {
         switch Self.normalised(utterance) {
-        case "stop", "stop it", "cancel", "cancel it", "cancel that", "never mind", "nevermind":
+        case "stopp", "abbrechen", "abbruch", "stop", "stop it", "cancel", "cancel it", "cancel that", "never mind", "nevermind":
             self = .stop
-        case "home", "go home":
+        case "home", "go home", "zum homebildschirm", "geh zum homebildschirm", "zum startbildschirm":
             self = .home
-        case "scroll down":
+        case "scroll down", "scrolle nach unten", "scroll nach unten":
             self = .scrollDown
-        case "scroll up":
+        case "scroll up", "scrolle nach oben", "scroll nach oben":
             self = .scrollUp
         default:
             return nil
         }
     }
 
-    private static let filler: Set<String> = ["please", "ok", "okay", "now", "just", "um", "uh"]
+    private static let filler: Set<String> = ["please", "ok", "okay", "now", "just", "um", "uh", "bitte"]
 
     /// Lower-case words joined by single spaces, without punctuation, filler or stutters.
     static func normalised(_ utterance: String) -> String {
