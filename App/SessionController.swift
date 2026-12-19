@@ -120,8 +120,9 @@ final class SessionController: ObservableObject {
             let phone = try await connectRunner()
             try Task.checkCancellation()
             self.phone = phone
-            // Wait for the whole sentence so a local command never issues a model request.
-            var config = AgentLoopConfig(startsWhileSpeaking: false, localAppCommands: true)
+            // Wait for the whole sentence; don't queue speculative reads ahead of fast local commands.
+            var config = AgentLoopConfig(startsWhileSpeaking: false, localAppCommands: true,
+                                         speculativeGlances: false, localWebSearches: true)
             if skipActionCountdowns { config.confirmationSeconds = 0 }
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
@@ -361,6 +362,7 @@ final class SessionController: ObservableObject {
                     ? String(format: ", started %.2f s before the sentence ended (%d early calls)", metrics.startedEarlyBy, metrics.earlyModelCalls)
                     : ""
                 self?.log.add("task \(metrics.outcome): \(metrics.actions) actions, \(metrics.modelCalls) model calls, \(String(format: "%.2f", metrics.totalTime)) s after the sentence\(early)")
+                self?.log.recordPerformance("Task: \(metrics.actions) actions · \(metrics.modelCalls) model calls · \(String(format: "%.2f", metrics.totalTime)) s")
             }
         })
     }
@@ -458,6 +460,9 @@ final class SessionController: ObservableObject {
 
     var recentModelErrors: [String] { log.recentModelErrors }
     func clearModelErrors() { log.clearModelErrors() }
+
+    var recentPerformance: [String] { log.recentPerformance }
+    func clearPerformance() { log.clearPerformance() }
 
     var recentTaps: [String] { log.recentTaps }
 

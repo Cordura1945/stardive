@@ -1,5 +1,5 @@
 
-# Stardive development – 0.2.0
+# Stardive development – 0.3.0
 
 Experimenteller Fork. Der Originalbranch und `vendor/iCTRL` bleiben unberührt.
 
@@ -17,6 +17,12 @@ Experimenteller Fork. Der Originalbranch und `vendor/iCTRL` bleiben unberührt.
 
 „Öffne Einstellungen“, „Open Settings“, „Öffne Safari“, „Open Camera“, „Öffne Rechner“, „Scrolle nach unten“, „Geh zum Homebildschirm“, „Stopp“.
 Weitere bekannte Apps sind in SystemApps.swift hinterlegt. Längere Aufträge gehen an das gewählte KI-Modell. Local only sendet keine Anfrage an ein Action-Modell; bei externer Spracherkennung können trotzdem Kosten entstehen. Siri/Apple Speech können je nach Gerät eine Netzwerkverbindung verwenden.
+
+## Schnellmodus (0.3)
+
+- Keine spekulativen Bildschirmabfragen während des Diktats: lokale Befehle warten nicht auf eine durch ein Sprachfragment ausgelöste Abfrage.
+- „Suche nach dem Wetter in Berlin“, „Google Wetter Berlin“ und „Suche im Internet nach Wetter Berlin“ öffnen eine Google-Suche direkt im Standardbrowser über den Runner. Suchtext wird an Google gesendet, nicht an das Action-Modell. Allgemeine, nicht eindeutig als Websuche formulierte Suchen, mehrschrittige Aufträge oder Suchen in einer ausdrücklich genannten App bleiben beim Modell. Für beliebige Websuchen „Google …“ oder „Suche im Internet nach …“ sagen. Safari ist der Standardbrowser nur, wenn iOS so eingestellt ist.
+- Settings → Diagnostics → Recent performance zeigt die letzten 60 Zeiten (Bildschirm, App-Start, Tipp-, Such- und Modellaktionen) ohne vertraulichen Text. Für Modell-Aufgaben werden auch Anzahl der Modellaufrufe und Gesamtdauer angezeigt.
 
 Die App wartet auf das Satzende statt schon während des Sprechens KI-Anfragen zu starten. Unbekannte App-Namen werden nicht mehr mit einem beliebigen ersten Suchergebnis geöffnet. Bei unbekannten Apps den exakten Namen verwenden oder per Home-Screen navigieren.
 

@@ -9,6 +9,7 @@ final class SessionLog: @unchecked Sendable {
     private var lines: [String] = []
     private var taps: [String] = []
     private var errors: [String] = []
+    private var performance: [String] = []
     private let limit = 400
     private let started = Date()
 
@@ -34,6 +35,17 @@ final class SessionLog: @unchecked Sendable {
 
     var recentModelErrors: [String] { lock.withLock { Array(errors.reversed()) } }
     func clearModelErrors() { lock.withLock { errors.removeAll() } }
+
+    /// Sanitized timings only: never includes the transcript, search text, keys or screenshots.
+    func recordPerformance(_ line: String) {
+        lock.withLock {
+            performance.append(line)
+            if performance.count > 60 { performance.removeFirst(performance.count - 60) }
+        }
+    }
+
+    var recentPerformance: [String] { lock.withLock { Array(performance.reversed()) } }
+    func clearPerformance() { lock.withLock { performance.removeAll() } }
 
     var recentTaps: [String] {
         lock.withLock { Array(taps.reversed()) }
@@ -92,8 +104,12 @@ struct LoggedActionModel: ActionModel {
                         switch event {
                         case .action(let action):
                             actions += 1
+                            if actions == 1 {
+                                log.recordPerformance("Model first action: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                            }
                             lines.append(ActionLine.format(action))
                         case .finished(let timing):
+                            log.recordPerformance("Model complete: \(Int(timing.totalMs)) ms · \(actions) actions")
                             log.add("\(name): \(actions) actions, first token \(Int(timing.firstTokenMs)) ms, first action \(Int(timing.firstActionMs)) ms, total \(Int(timing.totalMs)) ms (\(size)): \(lines.joined(separator: " | "))")
                         }
                         continuation.yield(event)
@@ -102,6 +118,9 @@ struct LoggedActionModel: ActionModel {
                 } catch {
                     let seconds = String(format: "%.2f", Date().timeIntervalSince(started))
                     let reason = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                    if !(error is CancellationError) {
+                        log.recordPerformance("Model failed: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                    }
                     if !(error is CancellationError) { log.recordModelError("\(name): \(reason)") }
                     log.add("\(name) failed after \(seconds) s with \(actions) actions: \(reason) (\(size))")
                     continuation.finish(throwing: error)
@@ -118,30 +137,49 @@ struct LoggedPhone: PhoneControl {
     let log: SessionLog
 
     func observe(includeImage: Bool) async throws -> Observation {
-        try await timed({ "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
+        try await timed(includeImage ? "Screen + image" : "Screen elements only", { "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
             try await phone.observe(includeImage: includeImage)
         }
     }
 
     func perform(_ action: Action, decidedFrom observation: Observation) async throws {
         log.recordTap(action, on: observation)
-        try await timed({ ActionLine.format(action) }) { try await phone.perform(action, decidedFrom: observation) }
+        let label: String
+        switch action {
+        case .tap, .tapPoint: label = "Tap"
+        case .type: label = "Type"
+        case .enter: label = "Enter"
+        case .swipe: label = "Swipe"
+        case .home: label = "Home"
+        case .open: label = "App launch"
+        case .wait: label = "Wait"
+        default: label = "Phone action"
+        }
+        try await timed(label, { ActionLine.format(action) }) { try await phone.perform(action, decidedFrom: observation) }
     }
 
     func perform(taps: [Action], decidedFrom observation: Observation) async throws {
         for tap in taps { log.recordTap(tap, on: observation) }
-        try await timed({ "\(taps.count) taps together" }) { try await phone.perform(taps: taps, decidedFrom: observation) }
+        try await timed("\(taps.count) taps", { "\(taps.count) taps together" }) { try await phone.perform(taps: taps, decidedFrom: observation) }
     }
 
-    private func timed<T>(_ what: (T) -> String, _ request: () async throws -> T) async throws -> T {
+    func openWebSearch(query: String) async throws {
+        try await timed("Direct web search", { "web search" }) {
+            try await phone.openWebSearch(query: query)
+        }
+    }
+
+    private func timed<T>(_ label: String, _ what: (T) -> String, _ request: () async throws -> T) async throws -> T {
         let began = Date()
         func milliseconds() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
         do {
             let result = try await request()
             log.add("  phone: \(what(result)) took \(milliseconds()) ms")
+            log.recordPerformance("\(label): \(milliseconds()) ms")
             return result
         } catch {
             log.add("  phone: a request failed after \(milliseconds()) ms: \(error)")
+            log.recordPerformance("\(label) failed: \(milliseconds()) ms")
             throw error
         }
     }

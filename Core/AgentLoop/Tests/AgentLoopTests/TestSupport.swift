@@ -154,6 +154,7 @@ final class FakePhone: PhoneControl, @unchecked Sendable {
     let decidedFrom = Log<Observation>()
     /// The `includeImage` flag of each `observe`.
     let looks = Log<Bool>()
+    let webSearches = Log<String>()
     /// The taps of each `perform(taps:)` request.
     let sentTogether = Log<[Action]>()
 
@@ -237,6 +238,18 @@ final class FakePhone: PhoneControl, @unchecked Sendable {
         if let elements { observation.elements = elements }
         observation.jpeg = includeImage ? Data([0xFF, 0xD8]) : nil
         return observation
+    }
+
+    func openWebSearch(query: String) async throws {
+        beginRequest()
+        defer { endRequest() }
+        let failure = lock.withLock {
+            let failure = nextPerformFailure
+            nextPerformFailure = nil
+            return failure
+        }
+        if let failure { throw FakeFailure(failure) }
+        webSearches.append(query)
     }
 
     func perform(_ action: Action, decidedFrom observation: Observation) async throws {

@@ -135,7 +135,7 @@ public actor AgentLoop {
     public func handle(utterance: String) {
         let heard = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !heard.isEmpty else { return }
-        if let command = LocalCommand(utterance: heard, allowAppLaunch: config.localAppCommands) {
+        if let command = LocalCommand(utterance: heard, allowAppLaunch: config.localAppCommands, allowWebSearch: config.localWebSearches) {
             run(command, heard: heard)
             return
         }
@@ -214,11 +214,12 @@ public actor AgentLoop {
             speechMoved()
             return
         }
-        guard LocalCommand(utterance: heard, allowAppLaunch: config.localAppCommands) == nil else { return }
+        guard LocalCommand(utterance: heard, allowAppLaunch: config.localAppCommands, allowWebSearch: config.localWebSearches) == nil else { return }
         if config.startsWhileSpeaking, Transcript.words(heard).count >= 2 {
             begin(heard, isSpoken: false, at: now)
             return
         }
+        guard config.speculativeGlances else { return }
         let hasFreshGlance = glance.map { now.timeIntervalSince($0.startedAt) < config.glanceFreshness } ?? false
         guard unfinishedWork == 0, !isGlancing, !hasFreshGlance else { return }
         isGlancing = true
@@ -287,6 +288,10 @@ public actor AgentLoop {
             runOnPhone(.swipe(.down), heard: heard)
         case .openApp(let id):
             runOnPhone(.open(app: id), heard: heard)
+        case .webSearch(let query):
+            assignment = nil
+            emit(AgentStatus(phase: .acting, label: "Searching web", detail: heard))
+            startWork { await self.performLocalWebSearch(query) }
         }
     }
 
@@ -310,6 +315,21 @@ public actor AgentLoop {
             // Cancellation of the request doesn't undo a gesture that reached the phone.
             defer { unsettledSince = clock.now() }
             try await onPhone { try await self.phone.perform(action, decidedFrom: observation) }
+            emit(.listening)
+        } catch {
+            guard !Task.isCancelled, let failure = error as? TaskFailure else { return }
+            emit(.failed(failure))
+            await returnToListening()
+        }
+    }
+
+    private func performLocalWebSearch(_ query: String) async {
+        do {
+            // Preserve serialization with older work and keep cancellation intact.
+            _ = await collectGlance()
+            try Task.checkCancellation()
+            defer { unsettledSince = clock.now() }
+            try await onPhone { try await self.phone.openWebSearch(query: query) }
             emit(.listening)
         } catch {
             guard !Task.isCancelled, let failure = error as? TaskFailure else { return }

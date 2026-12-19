@@ -2,6 +2,19 @@ import Foundation
 import StardiveProtocol
 
 extension RunnerClient: PhoneControl {
+    /// One RPC, with no screen read, typing or model. The OS chooses its default browser.
+    public func openWebSearch(query: String) async throws {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "www.google.com"
+        components.path = "/search"
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        // A literal plus must not be interpreted by the search engine as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = components.url else { throw URLError(.badURL) }
+        _ = try await call("open_url", ["url": .string(url.absoluteString)])
+    }
+
     /// Reads the screen: the visible element tree (`page_source{visible_only: true}`) and, when
     /// `includeImage` is true, a JPEG at one pixel per point fetched at the same time. Elements are
     /// chosen, labelled and numbered as `ElementList` describes. `capturedAt` is when the requests

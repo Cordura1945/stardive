@@ -127,6 +127,9 @@ public protocol PhoneControl: Sendable {
     /// that only need elements pass `includeImage: false`.
     func observe(includeImage: Bool) async throws -> Observation
 
+    /// Open an explicit web search in the device's default browser.
+    func openWebSearch(query: String) async throws
+
     /// Performs one action for which `touchesPhone` is true and returns once it has been sent,
     /// without waiting for the screen to settle. Element numbers in `action` refer to
     /// `observation`, the look the action was decided from. `open` is the exception to not
@@ -141,6 +144,9 @@ public protocol PhoneControl: Sendable {
 }
 
 public extension PhoneControl {
+    /// Older or alternative phone implementations can explicitly report no support.
+    func openWebSearch(query: String) async throws { throw URLError(.unsupportedURL) }
+
     /// One at a time, for a phone with no faster way.
     func perform(taps: [Action], decidedFrom observation: Observation) async throws {
         for tap in taps { try await perform(tap, decidedFrom: observation) }

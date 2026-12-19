@@ -58,6 +58,7 @@ struct SettingsView: View {
                 }
 
                 Section("Diagnostics") {
+                    NavigationLink("Recent performance") { RecentPerformanceView() }
                     NavigationLink("Recent model errors") { RecentModelErrorsView() }
                     NavigationLink("Recent taps") { RecentTapsView() }
                         .accessibilityIdentifier("recent-taps")
@@ -71,6 +72,33 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+}
+
+private struct RecentPerformanceView: View {
+    @EnvironmentObject private var session: SessionController
+    @State private var entries: [String] = []
+
+    var body: some View {
+        List {
+            if entries.isEmpty {
+                Text("No performance measurements").foregroundStyle(.secondary)
+            } else {
+                Section {
+                    ForEach(entries.indices, id: \.self) { index in
+                        Text(entries[index]).monospacedDigit()
+                    }
+                } footer: {
+                    Text("Newest first. Timings only — no search text, speech, screenshots or API keys. The last 60 measurements remain in memory until the app quits.")
+                }
+                Button("Clear performance history", role: .destructive) {
+                    session.clearPerformance()
+                    entries = []
+                }
+            }
+        }
+        .navigationTitle("Recent performance")
+        .onAppear { entries = session.recentPerformance }
     }
 }
 

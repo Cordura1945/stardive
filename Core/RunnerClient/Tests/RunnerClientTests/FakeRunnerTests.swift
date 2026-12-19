@@ -88,6 +88,21 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertEqual(runner.calls, [.init("launch_app", ["bundle_id": "com.apple.calculator"])])
     }
 
+    func testDirectWebSearchIsOneURLRequestAndPreservesEscaping() async throws {
+        let runner = try await FakeRunner { _ in .result([:]) }
+        defer { runner.stop() }
+        let query = "C++ & München #1"
+        try await runner.client().openWebSearch(query: query)
+        XCTAssertEqual(runner.calls.map(\.method), ["open_url"])
+        let url = try XCTUnwrap(runner.calls.first?.params["url"]?.stringValue)
+        let components = try XCTUnwrap(URLComponents(string: url))
+        XCTAssertEqual(components.scheme, "https")
+        XCTAssertEqual(components.host, "www.google.com")
+        XCTAssertEqual(components.path, "/search")
+        XCTAssertEqual(components.queryItems, [URLQueryItem(name: "q", value: query)])
+        XCTAssertTrue(url.contains("%2B%2B"))
+    }
+
     func testOpenKnownMapsUsesAppleBundleIDInsteadOfFuzzyResults() async throws {
         let runner = try await FakeRunner { call in
             guard call.method == "resolve_app" else { return .result([:]) }
